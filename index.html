@@ -3,20 +3,295 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#4299e1">
-    <meta name="description" content="Calcolo Penna Insulina">
-    <link rel="manifest" href="manifest.json">
-    <link rel="icon" type="image/png" href="icon.png">
-    <title>Insulina</title>
-    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <title>Insulina - Calcolo Penna</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    </style>
 </head>
 <body>
     <div id="root"></div>
-    <script type="text/babel">
-        // [QUI VA IL CODICE REACT DELL'APP]
+    <script>
+        const { useState, useEffect } = React;
+        
+        const InsulinaApp = () => {
+          const DEFAULT_TABLE = [
+            { rangeMin: 0, rangeMax: 100, reference: -4 },
+            { rangeMin: 101, rangeMax: 149, reference: -2 },
+            { rangeMin: 150, rangeMax: 200, reference: 0 },
+            { rangeMin: 201, rangeMax: 230, reference: 1 },
+            { rangeMin: 231, rangeMax: 300, reference: 2 },
+            { rangeMin: 301, rangeMax: 350, reference: 4 },
+            { rangeMin: 351, rangeMax: 2000, reference: 6 },
+            { rangeMin: 2001, rangeMax: 999999, reference: '****' }
+          ];
+
+          const DEFAULT_MEALS = { colazione: 6, pranzo: 8, cena: 8 };
+
+          const [currentScreen, setCurrentScreen] = useState('intro');
+          const [table, setTable] = useState(DEFAULT_TABLE);
+          const [meals, setMeals] = useState(DEFAULT_MEALS);
+          const [isDefaultValues, setIsDefaultValues] = useState(true);
+          const [valoreCola, setValoreCola] = useState('');
+          const [valorePranzo, setValorePranzo] = useState('');
+          const [valoreCena, setValoreCena] = useState('');
+
+          useEffect(() => {
+            const savedTable = localStorage.getItem('insulina-table');
+            const savedMeals = localStorage.getItem('insulina-meals');
+            const savedDefault = localStorage.getItem('insulina-default');
+            
+            if (savedTable) setTable(JSON.parse(savedTable));
+            if (savedMeals) setMeals(JSON.parse(savedMeals));
+            if (savedDefault !== null) setIsDefaultValues(JSON.parse(savedDefault));
+          }, []);
+
+          const saveData = () => {
+            localStorage.setItem('insulina-table', JSON.stringify(table));
+            localStorage.setItem('insulina-meals', JSON.stringify(meals));
+            localStorage.setItem('insulina-default', JSON.stringify(isDefaultValues));
+          };
+
+          const calculateResult = (glicemicValue, mealType) => {
+            const value = parseInt(glicemicValue);
+            if (isNaN(value)) return '';
+
+            for (let row of table) {
+              if (value >= row.rangeMin && value <= row.rangeMax) {
+                if (row.reference === '****') return 'Non Valido';
+                let baseValue = meals[mealType];
+                if (row.reference === 0) return baseValue;
+                return baseValue + row.reference;
+              }
+            }
+            return 'Non Valido';
+          };
+
+          const closeApp = () => {
+            if (window.confirm('Vuoi davvero chiudere l\'app?')) {
+              window.close();
+            }
+          };
+
+          const IntroScreen = () => (
+            React.createElement('div', { className: 'min-h-screen bg-gradient-to-br from-blue-100 via-green-100 to-red-100 flex items-center justify-center p-4' },
+              React.createElement('div', { className: 'w-full max-w-md bg-white rounded-2xl shadow-2xl p-8 relative' },
+                React.createElement('h1', { className: 'text-3xl font-bold text-center mb-8 text-gray-800' }, 'Calcolo Penna Insulina'),
+                React.createElement('div', { className: 'space-y-4 mb-6' },
+                  React.createElement('button', {
+                    onClick: () => setCurrentScreen('colazione'),
+                    className: 'w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-4 px-6 rounded-lg transition-colors text-lg'
+                  }, 'Colazione'),
+                  React.createElement('button', {
+                    onClick: () => setCurrentScreen('pranzo'),
+                    className: 'w-full bg-green-500 hover:bg-green-600 text-white font-semibold py-4 px-6 rounded-lg transition-colors text-lg'
+                  }, 'Pranzo'),
+                  React.createElement('button', {
+                    onClick: () => setCurrentScreen('cena'),
+                    className: 'w-full bg-red-500 hover:bg-red-600 text-white font-semibold py-4 px-6 rounded-lg transition-colors text-lg'
+                  }, 'Cena'),
+                  React.createElement('button', {
+                    onClick: closeApp,
+                    className: 'w-full bg-gray-500 hover:bg-gray-600 text-white font-semibold py-4 px-6 rounded-lg transition-colors text-lg flex items-center justify-center gap-2'
+                  }, '✕ Esci')
+                ),
+                React.createElement('button', {
+                  onClick: () => setCurrentScreen('settaggio'),
+                  className: 'absolute bottom-4 right-4 bg-gray-300 hover:bg-gray-400 rounded-full p-3 transition-colors'
+                },
+                  '⚙️',
+                  React.createElement('div', { 
+                    className: `absolute top-1 right-1 w-3 h-3 rounded-full ${isDefaultValues ? 'bg-green-500' : 'bg-transparent border-2 border-gray-400'}` 
+                  })
+                )
+              )
+            )
+          );
+
+          const MealScreen = ({ title, bgColor, value, setValue, mealType }) => {
+            const result = calculateResult(value, mealType);
+            return React.createElement('div', { className: `min-h-screen ${bgColor} flex items-center justify-center p-4` },
+              React.createElement('div', { className: 'w-full max-w-md bg-gray-200 rounded-2xl shadow-2xl p-8' },
+                React.createElement('div', { className: 'flex items-center justify-between mb-6' },
+                  React.createElement('h2', { className: 'text-2xl font-bold text-gray-800' }, title),
+                  React.createElement('div', { className: `w-4 h-4 rounded-full ${isDefaultValues ? 'bg-green-500' : 'bg-transparent border-2 border-gray-400'}` })
+                ),
+                React.createElement('div', { className: 'space-y-6 mb-8' },
+                  React.createElement('div', null,
+                    React.createElement('label', { className: 'block text-gray-700 font-semibold mb-2' }, 'Valore Glicemico'),
+                    React.createElement('input', {
+                      type: 'number',
+                      inputMode: 'numeric',
+                      value: value,
+                      onChange: (e) => setValue(e.target.value),
+                      className: 'w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none text-lg',
+                      placeholder: 'Inserisci valore'
+                    })
+                  ),
+                  React.createElement('div', null,
+                    React.createElement('label', { className: 'block text-gray-700 font-semibold mb-2' }, `Penna ${title}`),
+                    React.createElement('div', { className: 'w-full px-4 py-3 border-2 border-gray-400 rounded-lg bg-gray-100 text-lg font-semibold text-gray-800 min-h-[50px] flex items-center' },
+                      result || React.createElement('span', { className: 'text-gray-400' }, 'Risultato')
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'flex gap-4' },
+                  React.createElement('button', {
+                    onClick: () => { setValue(''); setCurrentScreen('intro'); },
+                    className: 'flex-1 bg-gray-600 hover:bg-gray-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, '← Indietro'),
+                  React.createElement('button', {
+                    onClick: closeApp,
+                    className: 'flex-1 bg-gray-500 hover:bg-gray-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, '✕ Esci')
+                )
+              )
+            );
+          };
+
+          const SettingsScreen = () => {
+            const [localTable, setLocalTable] = useState([...table]);
+            const [localMeals, setLocalMeals] = useState({...meals});
+
+            const handleSave = () => {
+              setTable(localTable);
+              setMeals(localMeals);
+              setIsDefaultValues(false);
+              localStorage.setItem('insulina-table', JSON.stringify(localTable));
+              localStorage.setItem('insulina-meals', JSON.stringify(localMeals));
+              localStorage.setItem('insulina-default', JSON.stringify(false));
+              alert('Dati salvati con successo!');
+            };
+
+            const handleDefault = () => {
+              setLocalTable(DEFAULT_TABLE);
+              setLocalMeals(DEFAULT_MEALS);
+              setTable(DEFAULT_TABLE);
+              setMeals(DEFAULT_MEALS);
+              setIsDefaultValues(true);
+              localStorage.setItem('insulina-table', JSON.stringify(DEFAULT_TABLE));
+              localStorage.setItem('insulina-meals', JSON.stringify(DEFAULT_MEALS));
+              localStorage.setItem('insulina-default', JSON.stringify(true));
+            };
+
+            return React.createElement('div', { className: 'min-h-screen bg-gray-400 flex items-center justify-center p-4' },
+              React.createElement('div', { className: 'w-full max-w-2xl bg-gray-300 rounded-2xl shadow-2xl p-8 max-h-[90vh] overflow-y-auto' },
+                React.createElement('h2', { className: 'text-2xl font-bold text-gray-800 mb-6' }, 'Impostazioni'),
+                React.createElement('div', { className: 'space-y-4 mb-6' },
+                  React.createElement('div', { className: 'grid grid-cols-3 gap-4' },
+                    ['colazione', 'pranzo', 'cena'].map(meal => 
+                      React.createElement('div', { key: meal },
+                        React.createElement('label', { className: 'block text-gray-700 font-semibold mb-2 capitalize' }, meal),
+                        React.createElement('input', {
+                          type: 'number',
+                          inputMode: 'numeric',
+                          value: localMeals[meal],
+                          onChange: (e) => setLocalMeals({...localMeals, [meal]: parseInt(e.target.value) || 0}),
+                          className: 'w-full px-3 py-2 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none'
+                        })
+                      )
+                    )
+                  ),
+                  React.createElement('div', { className: 'bg-white p-4 rounded-lg' },
+                    React.createElement('h3', { className: 'font-bold text-gray-800 mb-4' }, 'Tabella Glicemica'),
+                    React.createElement('div', { className: 'space-y-2' },
+                      localTable.map((row, index) =>
+                        React.createElement('div', { key: index, className: 'grid grid-cols-7 gap-2 items-center' },
+                          React.createElement('div', { className: 'col-span-2' },
+                            React.createElement('input', {
+                              type: 'number',
+                              inputMode: 'numeric',
+                              value: row.rangeMin,
+                              onChange: (e) => {
+                                const newTable = [...localTable];
+                                newTable[index].rangeMin = parseInt(e.target.value) || 0;
+                                setLocalTable(newTable);
+                              },
+                              className: 'w-full px-2 py-1 border border-gray-300 rounded text-sm',
+                              placeholder: 'Min'
+                            })
+                          ),
+                          React.createElement('div', { className: 'col-span-2' },
+                            React.createElement('input', {
+                              type: 'number',
+                              inputMode: 'numeric',
+                              value: row.rangeMax,
+                              onChange: (e) => {
+                                const newTable = [...localTable];
+                                newTable[index].rangeMax = parseInt(e.target.value) || 0;
+                                setLocalTable(newTable);
+                              },
+                              className: 'w-full px-2 py-1 border border-gray-300 rounded text-sm',
+                              placeholder: 'Max'
+                            })
+                          ),
+                          React.createElement('div', { className: 'col-span-3' },
+                            index === 7 ?
+                              React.createElement('input', {
+                                type: 'text',
+                                value: '****',
+                                disabled: true,
+                                className: 'w-full px-2 py-1 border border-gray-300 rounded text-sm bg-gray-200'
+                              }) :
+                              React.createElement('input', {
+                                type: 'number',
+                                inputMode: 'numeric',
+                                value: row.reference,
+                                onChange: (e) => {
+                                  const newTable = [...localTable];
+                                  newTable[index].reference = parseInt(e.target.value) || 0;
+                                  setLocalTable(newTable);
+                                },
+                                className: 'w-full px-2 py-1 border border-gray-300 rounded text-sm',
+                                placeholder: 'Rif'
+                              })
+                          )
+                        )
+                      )
+                    )
+                  )
+                ),
+                React.createElement('div', { className: 'grid grid-cols-2 gap-4' },
+                  React.createElement('button', {
+                    onClick: () => setCurrentScreen('intro'),
+                    className: 'bg-gray-600 hover:bg-gray-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, '← Indietro'),
+                  React.createElement('button', {
+                    onClick: closeApp,
+                    className: 'bg-gray-500 hover:bg-gray-600 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, '✕ Esci'),
+                  React.createElement('button', {
+                    onClick: handleSave,
+                    className: 'bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, 'Salva Dati'),
+                  React.createElement('button', {
+                    onClick: handleDefault,
+                    className: 'bg-green-600 hover:bg-green-700 text-white font-semibold py-3 px-6 rounded-lg transition-colors'
+                  }, 'Valori Default')
+                )
+              )
+            );
+          };
+
+          if (currentScreen === 'intro') return React.createElement(IntroScreen);
+          if (currentScreen === 'colazione') return React.createElement(MealScreen, {
+            title: 'Colazione', bgColor: 'bg-blue-400', value: valoreCola,
+            setValue: setValoreCola, mealType: 'colazione'
+          });
+          if (currentScreen === 'pranzo') return React.createElement(MealScreen, {
+            title: 'Pranzo', bgColor: 'bg-green-400', value: valorePranzo,
+            setValue: setValorePranzo, mealType: 'pranzo'
+          });
+          if (currentScreen === 'cena') return React.createElement(MealScreen, {
+            title: 'Cena', bgColor: 'bg-red-400', value: valoreCena,
+            setValue: setValoreCena, mealType: 'cena'
+          });
+          if (currentScreen === 'settaggio') return React.createElement(SettingsScreen);
+        };
+
+        ReactDOM.render(React.createElement(InsulinaApp), document.getElementById('root'));
     </script>
 </body>
 </html>
